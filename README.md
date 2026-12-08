@@ -1,7 +1,5 @@
 # Binxelview (Rust)
 
-[![Build](https://github.com/OWNER/binxelview-rs/actions/workflows/build.yml/badge.svg)](https://github.com/OWNER/binxelview-rs/actions/workflows/build.yml)
-
 A Rust rewrite of [**Binxelview**](https://github.com/bbbradsmith/binxelview), Brad Smith's binary image
 explorer: it shows the data of any file as a grid of pixels so you can find uncompressed graphics, tile maps,
 palettes and other grid-organised data while reverse engineering unknown formats.
