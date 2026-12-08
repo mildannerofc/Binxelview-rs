@@ -1,3 +1,5 @@
+<img width="1920" height="1010" alt="image" src="https://github.com/user-attachments/assets/7646ed52-783f-47bb-b47d-0ef748d90a29" />
+
 # Binxelview (Rust)
 
 A Rust rewrite of [**Binxelview**](https://github.com/bbbradsmith/binxelview), Brad Smith's binary image
