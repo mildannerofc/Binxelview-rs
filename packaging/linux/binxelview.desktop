@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Binxelview
+GenericName=Binary image explorer
+Comment=Visualise data in binary files as pixel grids
+Exec=binxelview %f
+Icon=binxelview
+Terminal=false
+Categories=Graphics;Development;Utility;
+MimeType=application/octet-stream;
+Keywords=binary;tiles;graphics;rom;reverse engineering;
+StartupWMClass=binxelview

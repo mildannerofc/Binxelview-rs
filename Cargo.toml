@@ -1,0 +1,60 @@
+[package]
+name = "binxelview"
+version = "1.6.6"
+edition = "2021"
+rust-version = "1.95"
+description = "Binary image explorer: visualise data in binary files as pixel grids (Rust rewrite of Binxelview)"
+license = "CC-BY-4.0"
+readme = "README.md"
+repository = "https://github.com/OWNER/binxelview-rs"
+authors = ["Brad Smith et al. (original Binxelview)", "binxelview-rs contributors"]
+keywords = ["binary", "viewer", "reverse-engineering", "tiles", "graphics"]
+categories = ["visualization", "development-tools"]
+
+[lib]
+name = "binxelview"
+path = "src/lib.rs"
+
+[[bin]]
+name = "binxelview"
+path = "src/main.rs"
+
+[dependencies]
+png = "0.18"
+gif = "0.14"
+tiff = "0.11"
+dirs = "7"
+eframe = "0.38"
+rfd = "0.18"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# ---------------------------------------------------------------- .deb (cargo-deb)
+[package.metadata.deb]
+name = "binxelview"
+maintainer = "binxelview-rs contributors <noreply@example.com>"
+section = "graphics"
+priority = "optional"
+extended-description = """\
+Binxelview is a tool for making visual analysis of data in binary files. It finds and \
+visualises data that is organised in a grid (uncompressed graphics, tile based maps, \
+palettes...) to help with reverse engineering unknown file formats. This is a Rust \
+rewrite that stays compatible with the original presets (.bxp) and options files."""
+depends = "$auto, libxkbcommon0, libgl1 | libvulkan1"
+recommends = "xdg-desktop-portal, libxkbcommon-x11-0"
+assets = [
+    ["target/release/binxelview", "usr/bin/", "755"],
+    ["presets/*.bxp", "usr/share/binxelview/presets/", "644"],
+    ["packaging/linux/binxelview.desktop", "usr/share/applications/", "644"],
+    ["assets/binxelview.png", "usr/share/icons/hicolor/512x512/apps/binxelview.png", "644"],
+    ["docs/original-readme.txt", "usr/share/doc/binxelview/original-readme.txt", "644"],
+    ["README.md", "usr/share/doc/binxelview/README.md", "644"],
+    ["LICENSE.md", "usr/share/doc/binxelview/copyright", "644"],
+]
