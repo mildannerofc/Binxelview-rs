@@ -130,7 +130,7 @@ jobs:
       - name: Build AppImage
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          packaging/linux/build-appimage.sh "$VERSION" "${{ matrix.arch }}" dist
+          bash packaging/linux/build-appimage.sh "$VERSION" "${{ matrix.arch }}" dist
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -171,7 +171,7 @@ jobs:
             label="${v%%:*}"; bin="${v#*:}"
             work="target/bundle-$label"
             rm -rf "$work"; mkdir -p "$work"
-            packaging/macos/build-app.sh "$VERSION" "$bin" "$work"
+            bash packaging/macos/build-app.sh "$VERSION" "$bin" "$work"
             if [ "$label" = "universal" ]; then
               cp README.md LICENSE.md "$work/"
               hdiutil create -volname "Binxelview" -srcfolder "$work" -ov -format UDZO "dist/Binxelview-$VERSION-macos-universal.dmg"
