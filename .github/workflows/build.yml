@@ -1,0 +1,211 @@
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # ------------------------------------------------------------------ checks
+  test:
+    name: Format and tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libfontconfig1-dev
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --locked --all-targets
+      - name: Clippy (informational)
+        continue-on-error: true
+        run: cargo clippy --locked --all-targets
+
+  # ----------------------------------------------------------------- windows
+  windows:
+    name: Windows ${{ matrix.label }}
+    needs: test
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, label: x64 }
+          - { target: i686-pc-windows-msvc, label: x86 }
+          - { target: aarch64-pc-windows-msvc, label: arm64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          NAME="binxelview-$VERSION-windows-${{ matrix.label }}"
+          mkdir -p "dist/$NAME"
+          cp "target/${{ matrix.target }}/release/binxelview.exe" "dist/$NAME/"
+          cp -r presets "dist/$NAME/presets"
+          cp README.md LICENSE.md "dist/$NAME/"
+          cp docs/original-readme.txt "dist/$NAME/"
+          (cd dist && 7z a -tzip "$NAME.zip" "$NAME")
+          rm -rf "dist/$NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.label }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------- linux
+  linux:
+    name: Linux ${{ matrix.arch }} (tar.gz, DEB, AppImage)
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, arch: x86_64, deb: amd64 }
+          - { runner: ubuntu-22.04-arm, arch: aarch64, deb: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libfontconfig1-dev dpkg-dev curl file
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
+      - name: Build
+        run: cargo build --release --locked
+      - name: Tarball
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          NAME="binxelview-$VERSION-linux-${{ matrix.arch }}"
+          mkdir -p "dist/$NAME"
+          cp target/release/binxelview "dist/$NAME/"
+          cp -r presets "dist/$NAME/presets"
+          cp README.md LICENSE.md "dist/$NAME/"
+          cp docs/original-readme.txt packaging/linux/binxelview.desktop assets/binxelview.png "dist/$NAME/"
+          tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+          rm -rf "dist/$NAME"
+      - name: DEB package
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: Build DEB
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          cargo deb --no-build --locked
+          mv target/debian/binxelview_*_${{ matrix.deb }}.deb "dist/binxelview_${VERSION}_${{ matrix.deb }}.deb"
+          dpkg-deb --info "dist/binxelview_${VERSION}_${{ matrix.deb }}.deb"
+      - name: Build AppImage
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          packaging/linux/build-appimage.sh "$VERSION" "${{ matrix.arch }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------- macos
+  macos:
+    name: macOS (arm64, x64, universal)
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+      - name: Build both architectures
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          mkdir -p target/universal
+          lipo -create -output target/universal/binxelview \
+            target/aarch64-apple-darwin/release/binxelview \
+            target/x86_64-apple-darwin/release/binxelview
+      - name: Bundle
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist
+          for v in arm64:target/aarch64-apple-darwin/release/binxelview \
+                   x64:target/x86_64-apple-darwin/release/binxelview \
+                   universal:target/universal/binxelview; do
+            label="${v%%:*}"; bin="${v#*:}"
+            work="target/bundle-$label"
+            rm -rf "$work"; mkdir -p "$work"
+            packaging/macos/build-app.sh "$VERSION" "$bin" "$work"
+            if [ "$label" = "universal" ]; then
+              cp README.md LICENSE.md "$work/"
+              hdiutil create -volname "Binxelview" -srcfolder "$work" -ov -format UDZO "dist/Binxelview-$VERSION-macos-universal.dmg"
+            else
+              ditto -c -k --sequesterRsrc --keepParent "$work/Binxelview.app" "dist/Binxelview-$VERSION-macos-$label.zip"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------- release
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
